@@ -1,6 +1,7 @@
 const Workflow = require('../models/Workflow');
 const Run = require('../models/Run');
 const { validateWorkflowDefinition } = require('../engine/validator');
+const { compileWorkflowFromDescription } = require('../engine/nlCompiler');
 const { verifyWebhookSecret } = require('../middleware/webhookSecret');
 
 async function listWorkflows(req, res) {
@@ -46,6 +47,39 @@ async function publishWorkflow(req, res) {
   workflow.publishedDefinition = definition;
   await workflow.save();
   res.json(workflow);
+}
+
+async function compileWorkflow(req, res) {
+  const { description } = req.body || {};
+  const result = compileWorkflowFromDescription(description);
+
+  if (!result.ok) {
+    return res.status(400).json({ ok: false, explanation: result.explanation, trigger: result.trigger });
+  }
+
+  const definition = {
+    name: result.workflow.name,
+    nodes: result.workflow.nodes,
+    edges: result.workflow.edges,
+    limits: result.workflow.limits
+  };
+
+  const validationErrors = validateWorkflowDefinition(definition);
+  if (validationErrors.length > 0) {
+    return res.status(400).json({ ok: false, explanation: 'Generated workflow failed validation', details: validationErrors });
+  }
+
+  const workflow = await Workflow.create({
+    name: definition.name,
+    workflowKey: '',
+    status: 'draft',
+    nodes: definition.nodes,
+    edges: definition.edges,
+    limits: definition.limits,
+    validationErrors: []
+  });
+
+  res.status(201).json({ ok: true, workflow: workflow.toObject(), trigger: result.trigger });
 }
 
 async function getWorkflow(req, res) {
@@ -108,6 +142,7 @@ module.exports = {
   listWorkflows,
   createWorkflow,
   publishWorkflow,
+  compileWorkflow,
   getWorkflow,
   updateWorkflow,
   deleteWorkflow

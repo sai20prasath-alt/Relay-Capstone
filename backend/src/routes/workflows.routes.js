@@ -3,6 +3,7 @@ const {
 	listWorkflows,
 	createWorkflow,
 	publishWorkflow,
+	compileWorkflow,
 	getWorkflow,
 	updateWorkflow,
 	deleteWorkflow
@@ -11,6 +12,7 @@ const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 router.get('/', requireAuth, listWorkflows);
+router.post('/compile', requireAuth, compileWorkflow);
 router.get('/:id', requireAuth, getWorkflow);
 router.post('/', requireAuth, createWorkflow);
 router.post('/:id/publish', requireAuth, publishWorkflow);
