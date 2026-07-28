@@ -8,6 +8,7 @@ process.env.RELAY_API_TOKEN = process.env.RELAY_API_TOKEN || 'test-token';
 const { connectDatabase } = require('../src/config/db');
 const { validateWorkflowDefinition } = require('../src/engine/validator');
 const { renderTemplate, resolveParams, evaluateCondition } = require('../src/engine/runner');
+const { compileWorkflowFromDescription } = require('../src/engine/nlCompiler');
 const { createIdempotencyKey } = require('../src/utils/idempotencyKey');
 const { processRun } = require('../src/engine/worker');
 const Workflow = require('../src/models/Workflow');
@@ -39,6 +40,21 @@ test('template resolution and condition evaluation', () => {
   assert.deepEqual(resolved, { a: '5', b: ['2'] });
 
   assert.equal(evaluateCondition("{{trigger.body.x}} > 2", context), true);
+});
+
+test('NL compiler produces valid draft workflows and refuses unsupported requests', () => {
+  const supported = compileWorkflowFromDescription('When a refund request comes in through a webhook, have AI summarize the request, then get a manager\'s sign-off, then issue the refund on the order, then email the customer that it is done.');
+  assert.equal(supported.ok, true);
+  assert.equal(supported.trigger, 'webhook');
+  assert.ok(supported.workflow.nodes.some((node) => node.type === 'approval'));
+  assert.ok(supported.workflow.nodes.some((node) => node.type === 'order_action'));
+  assert.ok(supported.workflow.nodes.some((node) => node.type === 'notify'));
+  const errors = validateWorkflowDefinition(supported.workflow);
+  assert.deepEqual(errors, []);
+
+  const refused = compileWorkflowFromDescription('Watch my inbox and when the CEO replies to my budget email, automatically publish her reply as a post on the company blog.');
+  assert.equal(refused.ok, false);
+  assert.match(refused.explanation, /unsupported/i);
 });
 
 test('AI schema enforcement retries then succeeds when adapter provides valid output', async () => {
