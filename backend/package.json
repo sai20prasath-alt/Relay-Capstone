@@ -1,0 +1,21 @@
+{
+  "name": "relay-backend",
+  "version": "1.0.0",
+  "description": "Backend for the Relay workflow orchestrator",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "cors": "^2.8.0",
+    "dotenv": "^16.4.1",
+    "express": "^4.19.0",
+    "mongoose": "^8.0.1",
+    "node-fetch": "^3.3.2"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.2.0"
+  }
+}
