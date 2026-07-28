@@ -1,0 +1,74 @@
+{
+  "http_request": {
+    "description": "Makes an HTTP call to an external (or mock) endpoint.",
+    "params": {
+      "url": { "type": "string", "required": true },
+      "method": { "type": "string", "required": false, "default": "GET" },
+      "headers": { "type": "object", "required": false },
+      "body": { "type": "object", "required": false }
+    },
+    "output": { "status": "number", "body": "object" },
+    "requires_approval": false,
+    "side_effect": true
+  },
+  "condition": {
+    "description": "Branches based on a boolean expression evaluated against the run context.",
+    "params": {
+      "expression": { "type": "string", "required": true }
+    },
+    "output": { "result": "boolean" },
+    "requires_approval": false,
+    "side_effect": false,
+    "branching": true
+  },
+  "delay": {
+    "description": "Pauses the run for a number of milliseconds without blocking the worker.",
+    "params": {
+      "ms": { "type": "number", "required": true }
+    },
+    "output": {},
+    "requires_approval": false,
+    "side_effect": false
+  },
+  "notify": {
+    "description": "Sends a notification through the mock world.",
+    "params": {
+      "channel": { "type": "string", "required": true },
+      "to": { "type": "string", "required": true },
+      "message": { "type": "string", "required": true }
+    },
+    "output": { "delivered": "boolean" },
+    "requires_approval": false,
+    "side_effect": true
+  },
+  "ai": {
+    "description": "Prompts a language model and validates its JSON output against a schema.",
+    "params": {
+      "prompt": { "type": "string", "required": true },
+      "schema": { "type": "object", "required": true }
+    },
+    "output": { "dynamic": true },
+    "requires_approval": false,
+    "side_effect": false
+  },
+  "approval": {
+    "description": "Pauses the run until a human approves or rejects it.",
+    "params": {
+      "message": { "type": "string", "required": false }
+    },
+    "output": { "decision": "string" },
+    "requires_approval": true,
+    "side_effect": false
+  },
+  "order_action": {
+    "description": "Performs a mutating action against the mock order/refund/shipment world. Always requires a preceding approved approval gate, enforced by the engine.",
+    "params": {
+      "action": { "type": "string", "required": true },
+      "orderId": { "type": "string", "required": true },
+      "amount": { "type": "number", "required": false }
+    },
+    "output": { "status": "string" },
+    "requires_approval": true,
+    "side_effect": true
+  }
+}

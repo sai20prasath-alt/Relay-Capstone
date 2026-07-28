@@ -1,0 +1,121 @@
+[
+  {
+    "workflowKey": "wf_support_triage",
+    "name": "Support Ticket Triage",
+    "status": "draft",
+    "limits": { "maxSteps": 50 },
+    "nodes": [
+      {
+        "id": "classify",
+        "type": "ai",
+        "params": {
+          "prompt": "Classify the support ticket below as \"refund\", \"question\", or \"bug\". Ticket: {{trigger.body.message}}",
+          "schema": {
+            "type": "object",
+            "required": ["category"],
+            "properties": {
+              "category": { "type": "string", "enum": ["refund", "question", "bug"] }
+            }
+          }
+        },
+        "next": "branch"
+      },
+      {
+        "id": "branch",
+        "type": "condition",
+        "params": { "expression": "{{nodes.classify.output.category}} === 'refund'" },
+        "next": { "true": "approval_gate", "false": "notify_team" }
+      },
+      {
+        "id": "approval_gate",
+        "type": "approval",
+        "params": { "message": "Refund requested, please approve." },
+        "next": "refund_action"
+      },
+      {
+        "id": "refund_action",
+        "type": "order_action",
+        "params": { "action": "refund", "orderId": "{{trigger.body.orderId}}", "amount": "{{trigger.body.amount}}" },
+        "next": null
+      },
+      {
+        "id": "notify_team",
+        "type": "notify",
+        "params": { "channel": "email", "to": "support-team@example.com", "message": "New ticket: {{trigger.body.message}}" },
+        "next": null
+      }
+    ]
+  },
+  {
+    "workflowKey": "wf_expense_approval",
+    "name": "Expense Approval",
+    "status": "draft",
+    "limits": { "maxSteps": 50 },
+    "nodes": [
+      {
+        "id": "approval_gate",
+        "type": "approval",
+        "params": { "message": "Approve expense of {{trigger.body.amount}}?" },
+        "next": "notify_result"
+      },
+      {
+        "id": "notify_result",
+        "type": "notify",
+        "params": { "channel": "email", "to": "{{trigger.body.requester}}", "message": "Your expense was processed." },
+        "next": null
+      }
+    ]
+  },
+  {
+    "workflowKey": "wf_slow_fulfillment",
+    "name": "Slow Fulfillment Polling",
+    "status": "draft",
+    "limits": { "maxSteps": 20 },
+    "nodes": [
+      {
+        "id": "check_status",
+        "type": "http_request",
+        "params": { "url": "http://localhost:5001/orders/{{trigger.body.orderId}}", "method": "GET" },
+        "next": "is_shipped"
+      },
+      {
+        "id": "is_shipped",
+        "type": "condition",
+        "params": { "expression": "{{nodes.check_status.output.body.status}} === 'shipped'" },
+        "next": { "true": "notify_shipped", "false": "wait_and_retry" }
+      },
+      {
+        "id": "wait_and_retry",
+        "type": "delay",
+        "params": { "ms": 2000 },
+        "next": "check_status"
+      },
+      {
+        "id": "notify_shipped",
+        "type": "notify",
+        "params": { "channel": "email", "to": "{{trigger.body.customerEmail}}", "message": "Your order has shipped!" },
+        "next": null
+      }
+    ]
+  },
+  {
+    "workflowKey": "wf_runaway",
+    "name": "Runaway Loop (step-cap test)",
+    "status": "draft",
+    "limits": { "maxSteps": 10 },
+    "nodes": [
+      {
+        "id": "loop_a",
+        "type": "delay",
+        "params": { "ms": 10 },
+        "next": "loop_b"
+      },
+      {
+        "id": "loop_b",
+        "type": "delay",
+        "params": { "ms": 10 },
+        "next": "loop_a"
+      }
+    ]
+  }
+]
