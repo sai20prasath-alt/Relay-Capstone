@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const { MONGO_URI, NODE_ENV } = require('./env');
 
@@ -9,6 +11,36 @@ const memoryStore = {
   steps: [],
   approvals: []
 };
+const wrappedDocumentCache = new Map();
+
+const memoryStoreFile = path.resolve(__dirname, '../../.memory-store.json');
+
+function loadMemoryStoreFromDisk() {
+  try {
+    if (!fs.existsSync(memoryStoreFile)) {
+      return;
+    }
+    const raw = fs.readFileSync(memoryStoreFile, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      Object.keys(memoryStore).forEach((collectionName) => {
+        if (Array.isArray(parsed[collectionName])) {
+          memoryStore[collectionName] = parsed[collectionName];
+        }
+      });
+    }
+  } catch (error) {
+    console.warn('Unable to load memory store from disk:', error.message);
+  }
+}
+
+function persistMemoryStoreToDisk() {
+  try {
+    fs.writeFileSync(memoryStoreFile, JSON.stringify(memoryStore, null, 2));
+  } catch (error) {
+    console.warn('Unable to persist memory store to disk:', error.message);
+  }
+}
 
 function cloneValue(value) {
   return JSON.parse(JSON.stringify(value));
@@ -58,14 +90,28 @@ function matches(entry, query) {
 }
 
 function createWrappedEntry(collectionName, payload) {
-  const entry = {
-    _id: `${collectionName}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    ...cloneValue(payload),
-    createdAt: new Date(),
-    updatedAt: new Date()
-  };
   const collection = getCollection(collectionName);
-  collection.push(entry);
+  const id = payload && payload._id ? payload._id : `${collectionName}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const cacheKey = `${collectionName}:${id}`;
+  const cached = wrappedDocumentCache.get(cacheKey);
+
+  let entry = collection.find((candidate) => candidate._id === id);
+  if (!entry) {
+    entry = {
+      _id: id,
+      ...cloneValue(payload || {}),
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    collection.push(entry);
+  } else if (payload) {
+    Object.assign(entry, cloneValue(payload));
+  }
+
+  if (cached) {
+    Object.assign(cached, cloneValue(entry));
+    return cached;
+  }
 
   const wrapped = new Proxy(entry, {
     set(target, property, value) {
@@ -78,11 +124,21 @@ function createWrappedEntry(collectionName, payload) {
     const index = collection.findIndex((candidate) => candidate._id === wrapped._id);
     if (index >= 0) {
       wrapped.updatedAt = new Date();
-      collection[index] = { ...collection[index], ...wrapped, updatedAt: wrapped.updatedAt };
+      Object.assign(collection[index], wrapped, { updatedAt: wrapped.updatedAt });
+      persistMemoryStoreToDisk();
     }
     return wrapped;
   };
 
+  wrapped.lean = function lean() {
+    return cloneValue(wrapped);
+  };
+
+  wrapped.toObject = function toObject() {
+    return cloneValue(wrapped);
+  };
+
+  wrappedDocumentCache.set(cacheKey, wrapped);
   return wrapped;
 }
 
@@ -101,26 +157,23 @@ function installMemoryFallback() {
     };
 
     target.findOneAndUpdate = async (filter = {}, update = {}, options = {}) => {
-      const entry = getCollection(collectionName).find((candidate) => matches(candidate, filter));
+      const collection = getCollection(collectionName);
+      const entry = collection.find((candidate) => matches(candidate, filter));
       if (!entry) {
         return null;
       }
-      const next = { ...entry };
       if (update.$set) {
-        Object.assign(next, update.$set);
+        Object.assign(entry, update.$set);
       }
       Object.entries(update).forEach(([key, value]) => {
         if (key === '$set') {
           return;
         }
-        next[key] = value;
+        entry[key] = value;
       });
-      next.updatedAt = new Date();
-      const index = getCollection(collectionName).findIndex((candidate) => candidate._id === entry._id);
-      if (index >= 0) {
-        getCollection(collectionName)[index] = next;
-      }
-      return createWrappedEntry(collectionName, next);
+      entry.updatedAt = new Date();
+      persistMemoryStoreToDisk();
+      return createWrappedEntry(collectionName, entry);
     };
 
     target.find = (query = {}) => ({
@@ -157,19 +210,16 @@ function installMemoryFallback() {
     target.create = async (payload) => createWrappedEntry(collectionName, payload);
 
     target.updateOne = async (filter, update) => {
-      const entry = getCollection(collectionName).find((candidate) => matches(candidate, filter));
+      const collection = getCollection(collectionName);
+      const entry = collection.find((candidate) => matches(candidate, filter));
       if (!entry) {
         return { matchedCount: 0, modifiedCount: 0 };
       }
-      const next = { ...entry };
       if (update.$set) {
-        Object.assign(next, update.$set);
+        Object.assign(entry, update.$set);
       }
-      next.updatedAt = new Date();
-      const index = getCollection(collectionName).findIndex((candidate) => candidate._id === entry._id);
-      if (index >= 0) {
-        getCollection(collectionName)[index] = next;
-      }
+      entry.updatedAt = new Date();
+      persistMemoryStoreToDisk();
       return { matchedCount: 1, modifiedCount: 1 };
     };
   }
@@ -179,6 +229,8 @@ async function connectDatabase() {
   if (databaseReady) {
     return;
   }
+
+  loadMemoryStoreFromDisk();
 
   try {
     await mongoose.connect(MONGO_URI, {

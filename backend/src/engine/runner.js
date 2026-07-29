@@ -113,6 +113,10 @@ async function executeHttpRequest(run, nodeId, params) {
     headers,
     body: params.body ? JSON.stringify(params.body) : undefined
   });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`HTTP request failed with status ${response.status}: ${body}`);
+  }
   const body = await response.json().catch(() => null);
   return { status: response.status, body, idempotencyKey };
 }
@@ -126,60 +130,42 @@ async function executeNotify(run, nodeId, params) {
   const idempotencyKey = createIdempotencyKey(run._id, nodeId, run.currentStepCount + 1);
   const url = `${MOCK_WORLD_BASE_URL.replace(/\/$/, '')}/notify`;
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey
-      },
-      body: JSON.stringify(params)
-    });
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey
+    },
+    body: JSON.stringify(params)
+  });
 
-    if (!response.ok) {
-      throw new Error(`Notify failed with status ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    return {
-      delivered: true,
-      channel: params.channel,
-      to: params.to,
-      fallback: true,
-      idempotencyKey
-    };
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`Notify failed with status ${response.status}: ${body}`);
   }
+
+  return response.json();
 }
 
 async function executeOrderAction(run, nodeId, params) {
   const idempotencyKey = createIdempotencyKey(run._id, nodeId, run.currentStepCount + 1);
   const url = `${MOCK_WORLD_BASE_URL.replace(/\/$/, '')}/order-action`;
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey
-      },
-      body: JSON.stringify(params)
-    });
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey
+    },
+    body: JSON.stringify(params)
+  });
 
-    if (!response.ok) {
-      throw new Error(`Order action failed with status ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    return {
-      status: 'processed',
-      action: params.action,
-      orderId: params.orderId,
-      fallback: true,
-      idempotencyKey
-    };
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`Order action failed with status ${response.status}: ${body}`);
   }
+
+  return response.json();
 }
 
 async function executeAi(node, params, context) {
