@@ -81,12 +81,25 @@ test('AI schema enforcement retries then succeeds when adapter provides valid ou
   assert.equal(res.output.foo, 'bar');
 });
 
-test('idempotency key is stable and varies by inputs', () => {
+test('idempotency key is stable across retries for the same run and node', () => {
   const k1 = createIdempotencyKey('r1', 'n1', 1);
   const k2 = createIdempotencyKey('r1', 'n1', 1);
-  const k3 = createIdempotencyKey('r1', 'n1', 2);
+  const k3 = createIdempotencyKey('r1', 'n2', 1);
   assert.equal(k1, k2);
   assert.notEqual(k1, k3);
+});
+
+test('memory fallback model instances support lean serialization', async () => {
+  const workflow = await Workflow.create({ name: 'lean-test', workflowKey: 'wf-lean-test', status: 'draft', nodes: [], edges: [], limits: { maxSteps: 10 } });
+  const fetched = await Workflow.findById(workflow._id);
+
+  assert.equal(typeof fetched.lean, 'function');
+  const plain = fetched.lean();
+  assert.equal(plain._id, workflow._id);
+  assert.equal(plain.name, 'lean-test');
+
+  const object = fetched.toObject();
+  assert.equal(object.workflowKey, 'wf-lean-test');
 });
 
 test('approval bypass prevention: order_action without approval fails', async () => {

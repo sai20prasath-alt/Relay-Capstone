@@ -3,7 +3,7 @@
 Simple smoke test for the Relay backend.
 
 Usage:
-  python scripts/smoke_test.py --base-url http://localhost:4000 --token mytoken
+  python scripts/smoke_test.py --base-url http://localhost:4001 --token mytoken
 
 Checks:
   - GET /health returns status: ok
@@ -89,7 +89,7 @@ def run_smoke(base_url, token=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--base-url', default='http://localhost:4000')
+    parser.add_argument('--base-url', default='http://localhost:4001')
     parser.add_argument('--token', help='Relay API token for protected endpoints')
     args = parser.parse_args()
 

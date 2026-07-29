@@ -1,5 +1,5 @@
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000';
-const TOKEN = import.meta.env.VITE_RELAY_API_TOKEN || 'dev-demo-token-change-me';
+const TOKEN = import.meta.env.VITE_RELAY_API_TOKEN || '12345678';
 
 async function request(path, options = {}) {
   const url = `${BASE_URL}${path}`;
