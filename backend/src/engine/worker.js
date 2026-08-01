@@ -338,4 +338,4 @@ async function processRun(run) {
   await releaseRun(run);
 }
 
-module.exports = { runWorkerLoop, claimRun, processRun };
+module.exports = { runWorkerLoop, claimRun, processRun, buildContext };

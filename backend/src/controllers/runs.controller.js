@@ -1,6 +1,12 @@
 const Run = require('../models/Run');
 const Workflow = require('../models/Workflow');
 
+const ALLOWED_TRIGGERED_BY = new Set(['manual', 'webhook']);
+
+function normalizeTriggeredBy(value) {
+  return ALLOWED_TRIGGERED_BY.has(value) ? value : 'manual';
+}
+
 async function listRuns(req, res) {
   const runs = await Run.find({}).sort({ createdAt: -1 }).lean();
   res.json(runs);
@@ -26,7 +32,7 @@ async function createRun(req, res) {
     definitionSnapshot: workflow.publishedDefinition,
     currentNodeId: workflow.publishedDefinition.nodes?.[0]?.id || null,
     input: req.body.input || {},
-    triggeredBy: req.body.triggeredBy || 'manual',
+    triggeredBy: normalizeTriggeredBy(req.body.triggeredBy),
     status: 'queued',
     lockedAt: null,
     lockedBy: null

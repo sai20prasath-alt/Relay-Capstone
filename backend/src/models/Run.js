@@ -19,7 +19,11 @@ const runSchema = new mongoose.Schema({
   input: { type: Object, default: {} },
   output: { type: Object, default: {} },
   failureReason: { type: String, default: '' },
-  triggeredBy: { type: String, default: 'manual' },
+  triggeredBy: {
+    type: String,
+    enum: ['manual', 'webhook'],
+    default: 'manual'
+  },
   // Durable-queue lock fields, so exactly one worker owns a run at a time.
   lockedBy: { type: String, default: null },
   lockedAt: { type: Date, default: null },

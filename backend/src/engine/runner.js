@@ -14,10 +14,13 @@ async function executeNode(run, node, context) {
     case 'http_request':
       result.output = await executeHttpRequest(run, node.id, params);
       break;
-    case 'condition':
-      // Pass raw unresolved expression so evaluateCondition can quote string values correctly
-      result.output = { result: evaluateCondition(node.params.expression, context) };
+    case 'condition': {
+      const expression = typeof params.expression === 'string'
+        ? params.expression
+        : String(params.expression ?? '');
+      result.output = { result: evaluateCondition(expression, context) };
       break;
+    }
     case 'delay':
       result.output = await executeDelay(params.ms);
       break;
@@ -52,6 +55,10 @@ function isMutatingMethod(method) {
 function resolveParams(params, context) {
   const resolved = {};
   for (const [key, value] of Object.entries(params || {})) {
+    if (key === 'expression' && typeof value === 'string') {
+      resolved[key] = value;
+      continue;
+    }
     if (typeof value === 'string') {
       resolved[key] = renderTemplate(value, context);
       continue;

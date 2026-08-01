@@ -1,0 +1,115 @@
+# docker-compose.yml — Relay Capstone full-stack orchestration
+# Usage: docker compose up --build
+#
+# Services:
+#   mongo         - MongoDB 7
+#   mock-world    - Python mock external-systems server  (port 5001)
+#   mock-provider - Python mock AI provider server       (port 5002)
+#   backend       - Node.js/Express API + worker         (port 4000)
+#   frontend      - React SPA served by nginx            (port 3000)
+
+version: "3.9"
+
+services:
+  # ── MongoDB ──────────────────────────────────────────────────────────────────
+  mongo:
+    image: mongo:7
+    container_name: relay-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Mock World (external side-effects) ───────────────────────────────────────
+  mock-world:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile
+    container_name: relay-mock-world
+    restart: unless-stopped
+    command: ["python", "mock_world.py", "--port", "5001"]
+    ports:
+      - "5001:5001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/orders')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Mock Provider (mock AI completions) ──────────────────────────────────────
+  mock-provider:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile
+    container_name: relay-mock-provider
+    restart: unless-stopped
+    command: ["python", "mock_provider.py"]
+    environment:
+      PORT: "5002"
+    ports:
+      - "5002:5002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request, json; r=urllib.request.urlopen(urllib.request.Request('http://localhost:5002/complete',data=json.dumps({'prompt':'ping','schema':{}}).encode(),headers={'Content-Type':'application/json'},method='POST')); r.read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Backend (Express API + worker) ───────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: relay-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Override service hostnames for Docker networking
+      MONGO_URI: "mongodb://mongo:27017/relay"
+      MOCK_WORLD_BASE_URL: "http://mock-world:5001"
+      MOCK_PROVIDER_BASE_URL: "http://mock-provider:5002"
+      NODE_ENV: "production"
+    ports:
+      - "4000:4000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mock-world:
+        condition: service_started
+      mock-provider:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  # ── Frontend (React/Vite → nginx) ────────────────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # At build time, the SPA uses the host-visible backend URL
+        VITE_API_BASE_URL: "http://localhost:4000"
+    container_name: relay-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
+    driver: local
