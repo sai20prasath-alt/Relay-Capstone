@@ -26,7 +26,10 @@ async function createRun(req, res) {
     definitionSnapshot: workflow.publishedDefinition,
     currentNodeId: workflow.publishedDefinition.nodes?.[0]?.id || null,
     input: req.body.input || {},
-    triggeredBy: req.body.triggeredBy || 'manual'
+    triggeredBy: req.body.triggeredBy || 'manual',
+    status: 'queued',
+    lockedAt: null,
+    lockedBy: null
   });
 
   res.status(201).json(run);

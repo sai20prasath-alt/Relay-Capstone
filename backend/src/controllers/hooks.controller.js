@@ -18,7 +18,10 @@ async function triggerWorkflow(req, res) {
     definitionSnapshot: workflow.publishedDefinition,
     currentNodeId: workflow.publishedDefinition.nodes?.[0]?.id || null,
     input: req.body || {},
-    triggeredBy: 'webhook'
+    triggeredBy: 'webhook',
+    status: 'queued',
+    lockedAt: null,
+    lockedBy: null
   });
 
   res.status(201).json(run);

@@ -10,6 +10,12 @@ async function seedWorkflows() {
 
   const seedDefinitions = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
   for (const definition of seedDefinitions) {
+    const publishedDefinition = {
+      name: definition.name,
+      nodes: definition.nodes || [],
+      edges: definition.edges || [],
+      limits: definition.limits || { maxSteps: 50 }
+    };
     const existing = await Workflow.findOne({ workflowKey: definition.workflowKey });
     if (existing) {
       await Workflow.updateOne(
@@ -20,7 +26,9 @@ async function seedWorkflows() {
             nodes: definition.nodes || [],
             edges: definition.edges || [],
             limits: definition.limits || { maxSteps: 50 },
-            status: definition.status || 'draft'
+            status: 'published',
+            publishedDefinition,
+            validationErrors: []
           }
         }
       );
@@ -30,10 +38,14 @@ async function seedWorkflows() {
     await Workflow.create({
       name: definition.name,
       workflowKey: definition.workflowKey,
-      status: definition.status || 'draft',
+      status: 'published',
       nodes: definition.nodes || [],
       edges: definition.edges || [],
-      limits: definition.limits || { maxSteps: 50 }
+      limits: definition.limits || { maxSteps: 50 },
+      publishedDefinition,
+      validationErrors: [],
+      version: 1,
+      publishedAt: new Date()
     });
   }
 }

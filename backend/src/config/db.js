@@ -58,35 +58,44 @@ function matches(entry, query) {
     return true;
   }
 
-  if (query.$or) {
-    return query.$or.some((subQuery) => matches(entry, subQuery));
-  }
-
   return Object.entries(query).every(([key, value]) => {
     if (key === '$or') {
-      return true;
+      return value.some((subQuery) => matches(entry, subQuery));
     }
 
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       if (Object.prototype.hasOwnProperty.call(value, '$lt')) {
-        return entry[key] < value.$lt;
+        return comparableValue(entry[key]) < comparableValue(value.$lt);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$lte')) {
-        return entry[key] <= value.$lte;
+        return comparableValue(entry[key]) <= comparableValue(value.$lte);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$gt')) {
-        return entry[key] > value.$gt;
+        return comparableValue(entry[key]) > comparableValue(value.$gt);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$gte')) {
-        return entry[key] >= value.$gte;
+        return comparableValue(entry[key]) >= comparableValue(value.$gte);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$ne')) {
         return entry[key] !== value.$ne;
       }
     }
 
-    return entry[key] === value;
+    return entry[key] == null ? value == null : entry[key] === value;
   });
+}
+
+function comparableValue(value) {
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+  if (typeof value === 'string') {
+    const timestamp = Date.parse(value);
+    if (!Number.isNaN(timestamp)) {
+      return timestamp;
+    }
+  }
+  return value;
 }
 
 function createWrappedEntry(collectionName, payload) {
@@ -202,9 +211,18 @@ function installMemoryFallback() {
       })
     });
 
-    target.findById = async (id) => {
-      const entry = getCollection(collectionName).find((candidate) => candidate._id === id);
-      return entry ? createWrappedEntry(collectionName, entry) : null;
+    target.findById = (id) => {
+      const resolve = async () => {
+        const entry = getCollection(collectionName).find((candidate) => candidate._id === id);
+        return entry ? createWrappedEntry(collectionName, entry) : null;
+      };
+      const promise = resolve();
+      // Support .lean() chaining (Mongoose Query pattern used by controllers)
+      promise.lean = async () => {
+        const doc = await promise;
+        return doc ? cloneValue(doc) : null;
+      };
+      return promise;
     };
 
     target.create = async (payload) => createWrappedEntry(collectionName, payload);

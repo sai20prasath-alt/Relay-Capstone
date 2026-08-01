@@ -15,7 +15,8 @@ async function executeNode(run, node, context) {
       result.output = await executeHttpRequest(run, node.id, params);
       break;
     case 'condition':
-      result.output = { result: evaluateCondition(params.expression, context) };
+      // Pass raw unresolved expression so evaluateCondition can quote string values correctly
+      result.output = { result: evaluateCondition(node.params.expression, context) };
       break;
     case 'delay':
       result.output = await executeDelay(params.ms);

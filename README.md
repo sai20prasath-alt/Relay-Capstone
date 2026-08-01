@@ -24,7 +24,7 @@ Adjust the values in `.env` if needed. The defaults point to a local MongoDB ins
 
 ```env
 MONGO_URI=mongodb://localhost:27017/relay
-RELAY_API_TOKEN=dev-demo-token-change-me
+RELAY_API_TOKEN=12345678
 ```
 
 Install frontend dependencies:
@@ -45,7 +45,7 @@ cd backend
 npm start
 ```
 
-The backend should start on `http://localhost:4000`.
+The backend should start on `http://localhost:4001`.
 
 ### Terminal B - frontend
 
@@ -130,7 +130,7 @@ npm run eval:nl
 If the mock world is running and the backend is up, you can run:
 
 ```bash
-python3 scripts/smoke_test.py --url http://localhost:4000 --token dev-demo-token-change-me
+python3 scripts/smoke_test.py --url http://localhost:4001 --token 12345678
 ```
 
 ## 7. Expected mental model
