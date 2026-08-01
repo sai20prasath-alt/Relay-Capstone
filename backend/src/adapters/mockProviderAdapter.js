@@ -1,8 +1,7 @@
 const { MOCK_PROVIDER_BASE_URL } = require('../config/env');
 
-function classifySupportTicket(prompt) {
-  const ticketText = String(prompt || '').split(/ticket:\s*/i).pop();
-  const lowered = ticketText.toLowerCase();
+function classifySupportText(text) {
+  const lowered = String(text || '').toLowerCase();
   if (lowered.includes('refund') || lowered.includes('money back')) {
     return 'refund';
   }
@@ -10,6 +9,19 @@ function classifySupportTicket(prompt) {
     return 'bug';
   }
   return 'question';
+}
+
+function classifySupportTicket(prompt) {
+  const promptText = String(prompt || '').trim();
+  const ticketPrefixPattern = /^ticket:\s*/i;
+  const ticketMatchCount = (promptText.match(/ticket:\s*/gi) || []).length;
+
+  if (ticketMatchCount !== 1 || !ticketPrefixPattern.test(promptText)) {
+    return classifySupportText(promptText);
+  }
+
+  const ticketText = promptText.replace(ticketPrefixPattern, '').trim();
+  return classifySupportText(ticketText);
 }
 
 function buildOutputForSchema(prompt, schema) {

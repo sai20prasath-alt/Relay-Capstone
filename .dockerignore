@@ -1,0 +1,16 @@
+**/node_modules
+**/.git
+**/.env
+**/.env.*
+!**/.env.example
+**/dist
+**/build
+**/*.log
+**/.DS_Store
+**/coverage
+**/tests
+**/*.test.js
+**/.gitignore
+**/.gitkeep
+**/.memory-store.json
+**/Relay_Capstone_User_Walkthrough.mp4

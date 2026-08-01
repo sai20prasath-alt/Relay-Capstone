@@ -12,6 +12,7 @@ const memoryStore = {
   approvals: []
 };
 const wrappedDocumentCache = new Map();
+const DATE_FIELDS = new Set(['createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'lockedAt']);
 
 const memoryStoreFile = path.resolve(__dirname, '../../.memory-store.json');
 
@@ -58,38 +59,45 @@ function matches(entry, query) {
     return true;
   }
 
-  return Object.entries(query).every(([key, value]) => {
-    if (key === '$or') {
-      return value.some((subQuery) => matches(entry, subQuery));
-    }
-
+  const { $or, ...fieldQuery } = query;
+  const fieldMatches = Object.entries(fieldQuery).every(([key, value]) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       if (Object.prototype.hasOwnProperty.call(value, '$lt')) {
-        return comparableValue(entry[key]) < comparableValue(value.$lt);
+        return comparableValue(key, entry[key]) < comparableValue(key, value.$lt);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$lte')) {
-        return comparableValue(entry[key]) <= comparableValue(value.$lte);
+        return comparableValue(key, entry[key]) <= comparableValue(key, value.$lte);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$gt')) {
-        return comparableValue(entry[key]) > comparableValue(value.$gt);
+        return comparableValue(key, entry[key]) > comparableValue(key, value.$gt);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$gte')) {
-        return comparableValue(entry[key]) >= comparableValue(value.$gte);
+        return comparableValue(key, entry[key]) >= comparableValue(key, value.$gte);
       }
       if (Object.prototype.hasOwnProperty.call(value, '$ne')) {
         return entry[key] !== value.$ne;
       }
     }
 
-    return entry[key] == null ? value == null : entry[key] === value;
+    return entry[key] === value;
   });
+
+  if (!fieldMatches) {
+    return false;
+  }
+
+  if (Array.isArray($or) && $or.length > 0) {
+    return $or.some((subQuery) => matches(entry, subQuery));
+  }
+
+  return true;
 }
 
-function comparableValue(value) {
+function comparableValue(fieldName, value) {
   if (value instanceof Date) {
     return value.getTime();
   }
-  if (typeof value === 'string') {
+  if (DATE_FIELDS.has(fieldName) && typeof value === 'string') {
     const timestamp = Date.parse(value);
     if (!Number.isNaN(timestamp)) {
       return timestamp;
@@ -140,11 +148,11 @@ function createWrappedEntry(collectionName, payload) {
   };
 
   wrapped.lean = function lean() {
-    return cloneValue(wrapped);
+    return cloneValue(entry);
   };
 
   wrapped.toObject = function toObject() {
-    return cloneValue(wrapped);
+    return cloneValue(entry);
   };
 
   wrappedDocumentCache.set(cacheKey, wrapped);
@@ -217,11 +225,13 @@ function installMemoryFallback() {
         return entry ? createWrappedEntry(collectionName, entry) : null;
       };
       const promise = resolve();
-      // Support .lean() chaining (Mongoose Query pattern used by controllers)
       promise.lean = async () => {
         const doc = await promise;
-        return doc ? cloneValue(doc) : null;
+        const rawEntry = getCollection(collectionName).find((candidate) => candidate._id === id);
+        return rawEntry ? cloneValue(rawEntry) : doc ? cloneValue(doc) : null;
       };
+      promise.select = () => promise;
+      promise.sort = () => promise;
       return promise;
     };
 

@@ -11,6 +11,7 @@ const { renderTemplate, resolveParams, evaluateCondition } = require('../src/eng
 const { compileWorkflowFromDescription } = require('../src/engine/nlCompiler');
 const { createIdempotencyKey } = require('../src/utils/idempotencyKey');
 const { processRun } = require('../src/engine/worker');
+const { createRun } = require('../src/controllers/runs.controller');
 const Workflow = require('../src/models/Workflow');
 const Run = require('../src/models/Run');
 const Approval = require('../src/models/Approval');
@@ -19,6 +20,93 @@ const aiAdapter = require('../src/adapters/aiAdapter');
 
 test.before(async () => {
   await connectDatabase();
+});
+
+test('run creation only preserves server-safe trigger provenance and ignores worker lock overrides', async () => {
+  const wfDef = { name: 'wf', nodes: [{ id: 'n1', type: 'delay', params: { ms: 0 } }], limits: { maxSteps: 10 } };
+  const workflow = await Workflow.create({
+    name: 'wf',
+    workflowKey: 'wf-trigger-safe',
+    status: 'published',
+    publishedDefinition: wfDef
+  });
+
+  const req = {
+    body: {
+      workflowId: workflow._id,
+      input: { orderId: 'o-1' },
+      triggeredBy: 'rogue-source',
+      status: 'running',
+      lockedBy: 'attacker',
+      lockedAt: new Date('2026-01-01T00:00:00.000Z')
+    }
+  };
+  const res = {
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    }
+  };
+
+  await createRun(req, res);
+
+  const created = await Run.findById(res.payload._id);
+  assert.equal(created.triggeredBy, 'manual');
+  assert.equal(created.status, 'queued');
+  assert.ok(created.lockedBy === null || created.lockedBy === undefined);
+  assert.ok(created.lockedAt === null || created.lockedAt === undefined);
+});
+
+test('memory fallback preserves mixed $or semantics and strict null matching', async () => {
+  const wfDef = { name: 'wf', nodes: [{ id: 'n1', type: 'delay', params: { ms: 0 } }], limits: { maxSteps: 10 } };
+  const workflow = await Workflow.create({
+    name: 'wf',
+    workflowKey: 'wf-query-semantic',
+    status: 'published',
+    publishedDefinition: wfDef
+  });
+
+  await Run.create({
+    workflowId: workflow._id,
+    definitionSnapshot: wfDef,
+    currentNodeId: 'n1',
+    input: {},
+    status: 'queued',
+    priority: 'high'
+  });
+
+  await Run.create({
+    workflowId: workflow._id,
+    definitionSnapshot: wfDef,
+    currentNodeId: 'n2',
+    input: {},
+    status: 'queued',
+    assignee: 'me'
+  });
+
+  await Run.create({
+    workflowId: workflow._id,
+    definitionSnapshot: wfDef,
+    currentNodeId: 'n1',
+    input: {},
+    status: 'failed',
+    failureReason: 'boom'
+  });
+
+  const mixed = await Run.find({
+    workflowId: workflow._id,
+    status: 'queued',
+    $or: [{ priority: 'high' }, { assignee: 'me' }]
+  }).sort({ createdAt: 1 }).lean();
+
+  assert.equal(mixed.length, 2);
+
+  const nullMatch = await Run.find({ workflowId: workflow._id, status: null }).sort({ createdAt: 1 }).lean();
+  assert.deepEqual(nullMatch, []);
 });
 
 test('publish validation catches errors and accepts valid definition', () => {
