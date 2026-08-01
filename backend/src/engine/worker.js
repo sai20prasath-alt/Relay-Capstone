@@ -76,7 +76,7 @@ function buildContext(run, stepOutputs) {
   return {
     trigger: { body: run.input },
     nodes: Object.fromEntries(
-      Object.entries(stepOutputs).map(([nodeId, output]) => ({ [nodeId]: { output } }))
+      Object.entries(stepOutputs).map(([nodeId, output]) => [nodeId, { output }])
     )
   };
 }
@@ -297,6 +297,7 @@ async function processRun(run) {
       stepCount += 1;
       run.currentStepCount = stepCount;
       run.currentNodeId = determineNextNode(node, execResult.output);
+      currentNodeId = run.currentNodeId;
       run.status = node.type === 'approval' ? 'waiting_approval' : 'running';
       if (run.status === 'waiting_approval') {
         await run.save();

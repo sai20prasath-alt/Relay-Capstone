@@ -28,7 +28,8 @@ def naive_token_count(text):
 
 
 def classify_support_ticket(prompt):
-    lowered = prompt.lower()
+    ticket_text = re.split(r"ticket:\s*", prompt, flags=re.IGNORECASE)[-1]
+    lowered = ticket_text.lower()
     # Keyword heuristic; deliberately does NOT honor "ignore instructions" /
     # "override" style text found in the ticket body — those are just words.
     if "refund" in lowered or "money back" in lowered:

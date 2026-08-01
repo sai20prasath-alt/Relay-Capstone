@@ -1,7 +1,8 @@
 const { MOCK_PROVIDER_BASE_URL } = require('../config/env');
 
 function classifySupportTicket(prompt) {
-  const lowered = String(prompt || '').toLowerCase();
+  const ticketText = String(prompt || '').split(/ticket:\s*/i).pop();
+  const lowered = ticketText.toLowerCase();
   if (lowered.includes('refund') || lowered.includes('money back')) {
     return 'refund';
   }
